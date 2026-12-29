@@ -97,6 +97,7 @@ uses
   SysUtils,
   Math,
   UText,
+  ULanguage,
   UGraphic,
   ULog,
   ULyrics,
@@ -547,6 +548,71 @@ begin
     SingDrawNoteLines(Left, Top, Right, LineSpacing);
 end;
 
+type
+  TNoteLabel = record
+    Tone: integer;
+    Left, Top, Width, Height: real;
+  end;
+
+var
+  NoteLabels: array of TNoteLabel;
+  NoteLabelCount: integer;
+
+procedure QueueNoteLabel(Tone: integer; Left, Top, Width, Height: real);
+begin
+  // Reuse the buffer across frames, including split-screen layouts.
+  if NoteLabelCount = Length(NoteLabels) then
+    SetLength(NoteLabels, Max(32, 2 * NoteLabelCount));
+  NoteLabels[NoteLabelCount].Tone := Tone;
+  NoteLabels[NoteLabelCount].Left := Left;
+  NoteLabels[NoteLabelCount].Top := Top;
+  NoteLabels[NoteLabelCount].Width := Width;
+  NoteLabels[NoteLabelCount].Height := Height;
+  Inc(NoteLabelCount);
+end;
+
+procedure DrawNoteLabels;
+const
+  MinSize = 8;
+var
+  I: integer;
+  PreviousFont: UText.TFont;
+  PreviousSize, Size, LabelWidth: real;
+  Caption: UTF8String;
+begin
+  if NoteLabelCount = 0 then
+    Exit;
+
+  PreviousFont := CurrentFont;
+  SetFont(0, ftOutline);
+  PreviousSize := GetFontSize();
+  ResetFont();
+  SetFontColor(1, 1, 1, 1);
+  for I := 0 to NoteLabelCount - 1 do
+  begin
+    with NoteLabels[I] do
+    begin
+      Caption := Language.GetNoteName(Tone);
+      // Keep the text legible even on the thinner hard-mode bars.
+      Size := Max(16, Height * 1.25);
+      SetFontSize(Size);
+      LabelWidth := TextWidth(Caption);
+      if LabelWidth > Width - 2 then
+      begin
+        Size := Size * (Width - 2) / LabelWidth;
+        if Size < MinSize then
+          Continue;
+        SetFontSize(Size);
+        LabelWidth := Width - 2;
+      end;
+      SetFontPos(Left + (Width - LabelWidth) / 2, Top + (Height - Size) / 2);
+      PrintText(Caption);
+    end;
+  end;
+  SetFontSize(PreviousSize);
+  SetFont(PreviousFont);
+end;
+
 // draw blank Notebars
 procedure SingDrawLine(Left, Top, Right: real; PlayerIndex: integer; LineSpacing: integer);
 var
@@ -556,7 +622,7 @@ var
   PlayerNumber, Track: integer;
   Texture: TTexture;
   ColorR, ColorG, ColorB, A: single;
-  GoldenStarPos: real;
+  BarLeft: real;
 begin
   Track := GetPlayerTrackIndex(PlayerIndex);
   if (ScreenSing.settings.NotesVisible[PlayerIndex]) then
@@ -639,9 +705,7 @@ begin
             end;
             Renderer.DrawTexture(Texture);
 
-            //We keep the postion of the top left corner b4 it's overwritten
-            GoldenStarPos := Rec.Left;
-            //done
+            BarLeft := Rec.Left;
 
             // middle part
             Rec.Left := Rec.Right;
@@ -695,10 +759,14 @@ begin
             end;
             Renderer.DrawTexture(Texture);
 
+            if NoteType in [ntNormal, ntGolden] then
+              // The rounded ends can extend beyond very short notes.
+              QueueNoteLabel(Tone, BarLeft, Rec.Top, Duration * TempR - 1, Rec.Bottom - Rec.Top);
+
             // Golden Star Patch
             if ((NoteType = ntGolden) or (NoteType = ntRapGolden)) and (Ini.EffectSing=1) then
             begin
-              GoldenRec.SaveGoldenStarsRec(GoldenStarPos, Rec.Top, Rec.Right, Rec.Bottom);
+              GoldenRec.SaveGoldenStarsRec(BarLeft, Rec.Top, Rec.Right, Rec.Bottom);
             end;
           end; // if not FreeStyle
         end; // with
@@ -1322,6 +1390,7 @@ begin
   end;
 
   // Draw the Notes
+  NoteLabelCount := 0;
   if (PlayersPlay = 1) then
   begin
     // SINGLESCREEN
@@ -1497,6 +1566,10 @@ begin
       SingDrawPlayerLine(NR.Width/2 - 10 + NR.Left + 20, TopThreeRows3, NR.Width/2 - 30, 5, LineSpacingThreeRows);
     end;
   end;
+
+  // Keep target pitches visible over both the sung notes and the stars.
+  GoldenRec.SpawnRec;
+  DrawNoteLabels;
 end;
 
 procedure SingDrawJukebox;

@@ -935,9 +935,6 @@ begin
   ScreenSing.Statics[StaticTimeBar].Visible := ScreenSing.Settings.TimeBarVisible;
   SingDraw;
 
-  // goldennotestarstwinkle
-  GoldenRec.SpawnRec;
-
   // draw scores
   if (ScreenSing.Settings.ScoresVisible) and ((Ini.SingScores = 1) or (Party.bPartyGame)) then
     ScreenSing.Scores.Draw;
