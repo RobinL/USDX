@@ -56,6 +56,7 @@ type
       EntryDefault: TLanguageEntryArray; //**< Entrys of Standard Language
       EntryConst:   TLanguageEntryArray; //**< Constant Entrys e.g. Version
 
+      NoteNames: array[0..11] of UTF8String;
       Implode_Glue1, Implode_Glue2: UTF8String;
 
       procedure LoadList;
@@ -64,6 +65,7 @@ type
     public
       constructor Create;
       function Translate(const Text: RawByteString): UTF8String;
+      function GetNoteName(Tone: integer; SubscriptOctave: boolean = false): UTF8String;
       procedure ChangeLanguage(const Language: AnsiString);
       procedure AddConst(const ID: AnsiString; const Text: UTF8String);
       function Implode(const Pieces: array of UTF8String): UTF8String;
@@ -165,6 +167,13 @@ end;
  * Load the specified LanguageFile
  *}
 procedure TLanguage.ChangeLanguage(const Language: AnsiString);
+const
+  NoteKeys: array[0..11] of AnsiString = (
+    'EDIT_NOTENAME_C', 'EDIT_NOTENAME_C_SHARP', 'EDIT_NOTENAME_D',
+    'EDIT_NOTENAME_D_SHARP', 'EDIT_NOTENAME_E', 'EDIT_NOTENAME_F',
+    'EDIT_NOTENAME_F_SHARP', 'EDIT_NOTENAME_G', 'EDIT_NOTENAME_G_SHARP',
+    'EDIT_NOTENAME_A', 'EDIT_NOTENAME_A_SHARP', 'EDIT_NOTENAME_B'
+  );
 var
   IniFile:    TUnicodeMemIniFile;
   E:          integer; // entry
@@ -189,6 +198,37 @@ begin
 
   S.Free;
   IniFile.Free;
+
+  // Avoid searching the translation tables for every note on every frame.
+  for E := Low(NoteNames) to High(NoteNames) do
+    NoteNames[E] := Translate(NoteKeys[E]);
+end;
+
+function TLanguage.GetNoteName(Tone: integer; SubscriptOctave: boolean): UTF8String;
+const
+  // UTF-8 subscripts used in the song editor.
+  Subscripts: array[-1..9] of UTF8String = (
+    #$E2#$82#$8B#$E2#$82#$81,
+    #$E2#$82#$80, #$E2#$82#$81, #$E2#$82#$82, #$E2#$82#$83, #$E2#$82#$84,
+    #$E2#$82#$85, #$E2#$82#$86, #$E2#$82#$87, #$E2#$82#$88, #$E2#$82#$89
+  );
+var
+  PitchClass, Octave: integer;
+begin
+  // UltraStar tone 0 is C2. Pascal div truncates towards zero for negative tones.
+  PitchClass := Tone mod 12;
+  Octave := Tone div 12 + 2;
+  if PitchClass < 0 then
+  begin
+    Inc(PitchClass, 12);
+    Dec(Octave);
+  end;
+
+  Result := NoteNames[PitchClass];
+  if SubscriptOctave and (Octave >= Low(Subscripts)) and (Octave <= High(Subscripts)) then
+    Result := Result + Subscripts[Octave]
+  else
+    Result := Result + IntToStr(Octave);
 end;
 
 {**
